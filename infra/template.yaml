@@ -1,0 +1,110 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Blanket Run - Winter volunteer logistics API with 3 DynamoDB tables
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 10
+    MemorySize: 256
+
+Resources:
+  CollectionPointsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: BlanketRun_CollectionPoints
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: collection_point_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: collection_point_id
+          KeyType: HASH
+
+  SheltersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: BlanketRun_Shelters
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: shelter_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: shelter_id
+          KeyType: HASH
+
+  ClaimsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: BlanketRun_Claims
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: claim_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: claim_id
+          KeyType: HASH
+
+  BlanketRunHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: ["*"]
+        AllowHeaders: ["Content-Type", "Authorization"]
+        AllowMethods: ["GET", "POST", "PATCH", "OPTIONS"]
+
+  BlanketRunFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: app.lambda_handler
+      Environment:
+        Variables:
+          USE_LOCAL_STORE: "false"
+          CP_TABLE_NAME: !Ref CollectionPointsTable
+          SH_TABLE_NAME: !Ref SheltersTable
+          CL_TABLE_NAME: !Ref ClaimsTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref CollectionPointsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SheltersTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ClaimsTable
+      Events:
+        GetDashboard:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /dashboard
+            Method: GET
+        CreateClaim:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /claims
+            Method: POST
+        UpdateClaim:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /claims/{claim_id}
+            Method: PATCH
+        UpdateShelterNeed:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /shelters/{shelter_id}/needs
+            Method: PATCH
+        ResetDemo:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /reset-demo
+            Method: POST
+
+Outputs:
+  ApiUrl:
+    Description: Base URL of the Blanket Run HTTP API
+    Value: !Sub "https://${BlanketRunHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+    
